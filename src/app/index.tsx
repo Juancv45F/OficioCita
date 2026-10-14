@@ -1,5 +1,5 @@
-import { View, Text, StyleSheet, TextInput, FlatList, TouchableOpacity } from 'react-native';
-
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, TextInput, FlatList, TouchableOpacity, Platform } from 'react-native';
 // Datos de prueba para los oficios
 const OFICIOS = [
   { id: '1', nombre: 'Electricista', icono: '⚡' },
@@ -9,6 +9,42 @@ const OFICIOS = [
 ];
 
 export default function HomeScreen() {
+
+  // Estado para guardar el evento de instalación
+  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+
+  useEffect(() => {
+    // Solo ejecutamos esto si estamos en la web
+    if (Platform.OS !== 'web') return;
+
+    const handleBeforeInstallPrompt = (e: any) => {
+      // Previene que aparezca el mini-mensaje nativo del navegador
+      e.preventDefault();
+      // Guarda el evento para que podamos lanzarlo cuando el usuario haga clic
+      setDeferredPrompt(e);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    };
+  }, []);
+
+  const handleInstalarApp = async () => {
+    if (!deferredPrompt) return;
+    
+    // Muestra el aviso de instalación real del navegador
+    deferredPrompt.prompt();
+    
+    // Espera a ver qué responde el usuario
+    const { outcome } = await deferredPrompt.userChoice;
+    if (outcome === 'accepted') {
+      console.log('El usuario aceptó la instalación');
+      setDeferredPrompt(null); // Oculta el botón una vez instalado
+    }
+  };
+  
   return (
     <View style={styles.container}>
       {/* Encabezado */}

@@ -21,7 +21,11 @@
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/favicon.png",
+      "name": "OficioCita Connect",
+      "shortName": "OficioCita",
+      "themeColor": "#FFA600",
+      "backgroundColor": "#ffffff"
     },
     "plugins": [
       "expo-router",
