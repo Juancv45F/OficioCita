@@ -12,7 +12,14 @@ if (!publishableKey) {
 
 export default function RootLayout() {
   return (
-    <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
+    <ClerkProvider
+      publishableKey={publishableKey}
+      tokenCache={tokenCache}
+      signInUrl="/iniciar-sesion"
+      signUpUrl="/crear-cuenta"
+      signInFallbackRedirectUrl="/continuar-acceso"
+      signUpFallbackRedirectUrl="/continuar-acceso"
+    >
       <Stack screenOptions={{ headerShown: false }}>
         {/* Configura la pantalla index para que no muestre la cabecera por defecto */}
         <Stack.Screen name="index" options={{ headerShown: false }} />

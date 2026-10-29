@@ -1,11 +1,12 @@
 import { useUser } from "@clerk/expo";
 import { Redirect } from "expo-router";
-import { useEffect, useState } from "react";
-import { ActivityIndicator, Linking, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Text, View } from "react-native";
 import {
   Action,
   AuthShell,
   Field,
+  LegalAcceptance,
   NavLink,
   Notice,
   s,
@@ -60,6 +61,7 @@ type Document = {
   note: string | null;
 };
 type Provider = Omit<Partial<typeof initial>, "trades" | "yearsExperience"> & {
+  status?: string;
   emergencyContact?: { name: string; phone: string };
   trades?: string[];
   yearsExperience?: number | null;
@@ -90,6 +92,7 @@ export default function ProviderRegistration() {
     [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false),
     [consent, setConsent] = useState(false);
+  const saveLock = useRef(false);
   const [phone, setPhone] = useState(""),
     [phoneId, setPhoneId] = useState(""),
     [code, setCode] = useState("");
@@ -187,7 +190,12 @@ export default function ProviderRegistration() {
             .map((d) => [d.trim(), [{ from: form.from, to: form.to }]]),
         ),
       };
-    if (part === 3) return { references };
+    if (part === 3)
+      return {
+        references: references.filter(
+          (reference) => reference.name.trim() || reference.relationship.trim() || reference.phone.trim(),
+        ),
+      };
     if (part === 4) return { taxId: form.taxId };
     return {
       consent: {
@@ -200,21 +208,40 @@ export default function ProviderRegistration() {
     };
   }
   async function save(next = false) {
+    if (saveLock.current) return;
+    saveLock.current = true;
     setBusy(true);
     setError("");
     setMessage("");
     try {
-      await api("/providers/me/draft", {
-        method: "PUT",
-        body: JSON.stringify(payload(step)),
-      });
+      const body = JSON.stringify(payload(step));
+      // Send only once. A 409 may mean the application is no longer editable;
+      // blindly retrying it produced a second identical error and hid the cause.
+      await api("/providers/me/draft", { method: "PUT", body });
       setMessage("Borrador guardado.");
       if (next) setStep((n) => n + 1);
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "Revisa los datos de este paso.",
-      );
+      let errorMessage =
+        e instanceof Error ? e.message : "Revisa los datos de este paso.";
+      if (e instanceof Error && "status" in e && e.status === 409) {
+        // Refresh the application state for the UI, but keep the server's
+        // specific explanation visible to the provider.
+        try {
+          const current = await api<Provider>("/providers/me");
+          setDocuments(current.documents);
+          if (!["pendiente_documentos", "requiere_correcciones"].includes(current.status ?? "")) {
+            await refresh();
+            errorMessage = current.status === "en_revision"
+              ? "Tu solicitud ya se envió y está en revisión, por eso no admite cambios. Consulta el estado en Mi perfil."
+              : "Tu solicitud ya no admite cambios en este momento. Consulta su estado en Mi perfil.";
+          }
+        } catch {
+          // The original save error is more useful than a secondary refresh error.
+        }
+      }
+      setError(errorMessage);
     } finally {
+      saveLock.current = false;
       setBusy(false);
     }
   }
@@ -332,6 +359,13 @@ export default function ProviderRegistration() {
           <NavLink href="/perfil">Ir a mi perfil</NavLink>
         </>
       )}
+      {profile?.role === "prestador" &&
+        profile.provider?.status !== "verificado" && (
+          <>
+            <Notice message="Mientras verificamos tu perfil puedes usar OficioCita como cliente: buscar prestadores verificados y agendar citas con ellos." />
+            <NavLink href="/explore">Buscar prestadores</NavLink>
+          </>
+        )}
       {editable && (
         <>
           {step === 0 && (
@@ -341,7 +375,10 @@ export default function ProviderRegistration() {
               {field("legalLastName", "Apellidos")}
               {field("birthDate", "Fecha de nacimiento (AAAA-MM-DD)")}
               {field("idType", "Tipo de identificación")}
-              {field("idNumber", "Número de identificación")}
+              {field("idNumber", form.idType === "INE" ? "Clave de Elector" : "Número de identificación")}
+              {form.idType === "INE" && (
+                <Notice message="Para una INE, escribe la Clave de Elector que aparece al frente de la credencial. No escribas tu CURP ni el CIC del reverso." />
+              )}
               <Notice message="El número se guarda mediante una huella protegida. Si vuelves más tarde, deberás escribirlo otra vez para enviar la solicitud." />
             </>
           )}
@@ -416,8 +453,10 @@ export default function ProviderRegistration() {
               {field("to", "Horario hasta (HH:MM)")}
             </>
           )}
-          {step === 3 &&
-            references.map((ref, i) => (
+          {step === 3 && (
+            <>
+              <Notice message="Las referencias son opcionales. Si tienes alguna, puede ser un cliente, compañero de trabajo o supervisor que conozca tu experiencia y tu forma de trabajar. Pídele permiso antes de compartir su nombre y teléfono. También puedes dejar esta sección vacía y continuar." />
+              {references.map((ref, i) => (
               <View key={i} style={{ gap: 12 }}>
                 <Text style={s.label}>Referencia {i + 1}</Text>
                 {(["name", "relationship", "phone"] as const).map((key, j) => (
@@ -435,7 +474,9 @@ export default function ProviderRegistration() {
                   />
                 ))}
               </View>
-            ))}
+              ))}
+            </>
+          )}
           {step === 4 && (
             <>
               <Text style={s.description}>Sube fotografías legibles de tus documentos y trabajos. Solo el equipo autorizado puede consultar los documentos para revisar tu solicitud; no se publican en tu perfil.</Text>
@@ -468,41 +509,15 @@ export default function ProviderRegistration() {
                 teléfono verificado, documentos y al menos tres fotos de
                 trabajos.
               </Text>
-              <Action selected={consent} secondary onPress={() => setConsent((v) => !v)}>
-                {consent
-                  ? "✓ Acepto los términos, privacidad y verificación"
-                  : "Aceptar términos, privacidad y verificación"}
-              </Action>
-              <Notice message="Los términos y el aviso de privacidad deben estar publicados antes de habilitar el envío final." />
-              {!!process.env.EXPO_PUBLIC_TERMS_URL && (
-                <Action
-                  secondary
-                  onPress={() =>
-                    void Linking.openURL(process.env.EXPO_PUBLIC_TERMS_URL!)
-                  }
-                >
-                  Leer términos
-                </Action>
+              <LegalAcceptance
+                checked={consent}
+                onChange={setConsent}
+                label="Acepto los Términos y Condiciones y el Aviso de Privacidad, autorizo el tratamiento de mis datos sensibles (fotografía de mi rostro y constancia de antecedentes) para verificar mi identidad, y declaro que la información y los documentos que entrego son verdaderos."
+              />
+              {!consent && (
+                <Notice message="Acepta los términos para habilitar el envío de tu solicitud." />
               )}
-              {!!process.env.EXPO_PUBLIC_PRIVACY_URL && (
-                <Action
-                  secondary
-                  onPress={() =>
-                    void Linking.openURL(process.env.EXPO_PUBLIC_PRIVACY_URL!)
-                  }
-                >
-                  Leer aviso de privacidad
-                </Action>
-              )}
-              <Action
-                busy={busy}
-                disabled={
-                  !consent ||
-                  !process.env.EXPO_PUBLIC_TERMS_URL ||
-                  !process.env.EXPO_PUBLIC_PRIVACY_URL
-                }
-                onPress={submit}
-              >
+              <Action busy={busy} disabled={!consent} onPress={submit}>
                 Enviar para revisión
               </Action>
             </>

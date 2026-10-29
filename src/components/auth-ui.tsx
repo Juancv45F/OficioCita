@@ -13,6 +13,7 @@ import {
   type TextInputProps,
   useWindowDimensions,
   View,
+  Image
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -104,6 +105,48 @@ export function Field({
     </View>
   );
 }
+export function OtpCodeField({
+  label,
+  value,
+  onChangeText,
+}: {
+  label: string;
+  value: string;
+  onChangeText: (value: string) => void;
+}) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={{ gap: 8 }}>
+      <Text style={s.label}>{label}</Text>
+      <View style={s.otpContainer}>
+        <View style={s.otpCells} pointerEvents="none" accessible={false}>
+          {Array.from({ length: 6 }, (_, index) => (
+            <View
+              key={index}
+              style={[s.otpCell, focused && value.length === index && s.focus]}
+            >
+              <Text style={s.otpDigit}>{value[index] ?? ""}</Text>
+            </View>
+          ))}
+        </View>
+        <TextInput
+          accessibilityLabel={label}
+          accessibilityHint="Introduce los seis dígitos. Puedes pegar el código completo."
+          autoComplete="one-time-code"
+          keyboardType="number-pad"
+          maxLength={6}
+          value={value}
+          onChangeText={(text) => onChangeText(text.replace(/\D/g, "").slice(0, 6))}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          caretHidden
+          selectionColor="transparent"
+          style={s.otpInput}
+        />
+      </View>
+    </View>
+  );
+}
 export function PasswordField({ label, ...props }: Omit<TextInputProps, "secureTextEntry"> & {
   label: string;
   error?: string;
@@ -164,6 +207,43 @@ export function NavLink({ href, children }: PropsWithChildren<{ href: Href }>) {
     </Link>
   );
 }
+// Casilla obligatoria de términos y aviso de privacidad, con enlaces a los textos
+export function LegalAcceptance({
+  checked,
+  onChange,
+  label = "He leído y acepto los Términos y Condiciones y el Aviso de Privacidad de OficioCita.",
+  error,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label?: string;
+  error?: string;
+}) {
+  return (
+    <View style={{ gap: 4 }}>
+      <Pressable
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked }}
+        onPress={() => onChange(!checked)}
+        style={s.legalAcceptance}
+      >
+        <View style={[s.checkbox, checked && s.checkboxChecked]}>
+          {checked && <Text style={s.checkboxMark}>✓</Text>}
+        </View>
+        <Text style={[s.description, { flex: 1 }]}>{label}</Text>
+      </Pressable>
+      <View style={[s.row, { flexWrap: "wrap" }]}>
+        <NavLink href="/terminos">Leer Términos y Condiciones</NavLink>
+        <NavLink href="/privacidad">Leer Aviso de Privacidad</NavLink>
+      </View>
+      {!!error && (
+        <Text accessibilityRole="alert" style={s.error}>
+          {error}
+        </Text>
+      )}
+    </View>
+  );
+}
 export function AuthShell({
   title,
   subtitle,
@@ -182,7 +262,9 @@ export function AuthShell({
         >
           <View style={s.header}>
             <Link href="/" style={s.brand}>
-              ▦ OficioCita
+               <Image source={require('@/assets/images/icon.png')} style={s.imagen}/>
+               <Text> OficioCita</Text>
+                 
             </Link>
             <NavLink href="/">Volver a Inicio</NavLink>
           </View>
@@ -233,6 +315,10 @@ export const s = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
+  imagen: {
+    width: 30,  
+    height: 30, 
+  },
   brand: { color: colors.brand, fontSize: 24, fontWeight: "700" },
   layout: {
     padding: 20,
@@ -277,12 +363,62 @@ export const s = StyleSheet.create({
     color: colors.ink,
     backgroundColor: "white",
   },
+  otpContainer: { position: "relative", alignSelf: "flex-start", width: "100%", maxWidth: 390 },
+  otpCells: { flexDirection: "row", gap: 8 },
+  otpCell: {
+    flex: 1,
+    minWidth: 0,
+    height: 54,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    backgroundColor: "white",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  otpDigit: { color: colors.ink, fontSize: 22, fontWeight: "600" },
+  otpInput: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    opacity: 0.015,
+    color: "transparent",
+    backgroundColor: "transparent",
+    borderWidth: 0,
+  },
   label: { fontSize: 16, color: colors.ink },
   passwordToggle: {
     position: "absolute", right: 2, top: 2, bottom: 2,
     width: 44, minHeight: 44, borderRadius: 8,
     justifyContent: "center", alignItems: "center",
   },
+  copyButton: {
+    alignSelf: "flex-start",
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: colors.tint,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 9,
+  },
+  copyButtonText: { color: colors.brand, fontSize: 15, fontWeight: "600" },
+  legalAcceptance: { flexDirection: "row", alignItems: "center", gap: 12 },
+  checkbox: {
+    width: 24,
+    height: 24,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 5,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "white",
+  },
+  checkboxChecked: { backgroundColor: colors.brand, borderColor: colors.brand },
+  checkboxMark: { color: "white", fontWeight: "700" },
   error: { color: colors.danger, fontSize: 14, lineHeight: 20 },
   button: {
     minHeight: 48,

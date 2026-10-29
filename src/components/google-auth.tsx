@@ -1,4 +1,5 @@
 import { useSSO, useSignIn } from "@clerk/expo";
+import { router, type Href } from "expo-router";
 import { useState } from "react";
 import { Platform, View } from "react-native";
 import { Action, Notice } from "./auth-ui";
@@ -6,8 +7,10 @@ import { authError } from "@/lib/auth-errors";
 import { navigateAfterAuth } from "@/lib/finish-auth";
 export function GoogleAuth({
   role = "cliente",
+  disabled,
 }: {
   role?: "cliente" | "prestador";
+  disabled?: boolean;
 }) {
   const { startSSOFlow } = useSSO();
   const { signIn } = useSignIn();
@@ -34,9 +37,14 @@ export function GoogleAuth({
         if (r.createdSessionId && r.setActive) {
           await r.setActive({ session: r.createdSessionId, navigate: navigateAfterAuth });
         } else if (r.signUp?.status === "missing_requirements")
-          setError(
-            "Google no compartió todos los datos. Completa el registro con tu correo.",
-          );
+          router.push("/continuar-registro" as Href);
+        else if (
+          r.signIn?.status === "needs_second_factor" ||
+          r.signIn?.status === "needs_client_trust"
+        )
+          router.push("/(auth)/iniciar-sesion");
+        else
+          setError("Google no pudo completar el acceso. Inténtalo de nuevo.");
       }
     } catch (e) {
       setError(
@@ -49,7 +57,7 @@ export function GoogleAuth({
   return (
     <View style={{ gap: 12 }}>
       <Notice message={error} error />
-      <Action secondary busy={busy} onPress={start}>
+      <Action secondary busy={busy} disabled={disabled} onPress={start}>
         Continuar con Google
       </Action>
     </View>

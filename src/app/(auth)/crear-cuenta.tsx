@@ -6,6 +6,7 @@ import {
   Action,
   AuthShell,
   Field,
+  LegalAcceptance,
   PasswordField,
   NavLink,
   Notice,
@@ -24,6 +25,7 @@ export default function SignUp() {
     confirmPassword: "",
     role: "cliente" as "cliente" | "prestador",
   });
+  const [legalAccepted, setLegalAccepted] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -33,7 +35,7 @@ export default function SignUp() {
   }
   async function submit() {
     if (!signUp || busy || fetchStatus === "fetching") return;
-    const parsed = signUpSchema.safeParse(form);
+    const parsed = signUpSchema.safeParse({ ...form, legalAccepted });
     if (!parsed.success) {
       setErrors(
         Object.fromEntries(
@@ -51,6 +53,7 @@ export default function SignUp() {
         password: form.password,
         firstName,
         lastName: last.join(" "),
+        legalAccepted: true,
         unsafeMetadata: { requestedRole: form.role },
       });
       if (created.error) throw created.error;
@@ -118,6 +121,14 @@ export default function SignUp() {
       {form.role === "prestador" && (
         <Notice message="Después de confirmar tu correo, te llevaremos a verificar tu identidad y experiencia. Ten a mano tu INE, referencias y fotos de tus trabajos." />
       )}
+      <LegalAcceptance
+        checked={legalAccepted}
+        onChange={(checked) => {
+          setLegalAccepted(checked);
+          setErrors((e) => ({ ...e, legalAccepted: "" }));
+        }}
+        error={errors.legalAccepted}
+      />
       <Action
         onPress={submit}
         busy={busy}
@@ -126,7 +137,10 @@ export default function SignUp() {
         Crear mi cuenta
       </Action>
       <View nativeID="clerk-captcha" />
-      <GoogleAuth role={form.role} />
+      <GoogleAuth role={form.role} disabled={!legalAccepted} />
+      {!legalAccepted && (
+        <Notice message="Acepta los Términos y el Aviso de Privacidad para registrarte también con Google." />
+      )}
       <NavLink href="/(auth)/iniciar-sesion">
         ¿Ya tienes cuenta? Iniciar sesión
       </NavLink>

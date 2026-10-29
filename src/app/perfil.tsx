@@ -1,8 +1,8 @@
-import { useClerk, useUser } from "@clerk/expo";
+import { useClerk, useReverification, useUser } from "@clerk/expo";
 import { Redirect, router } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Image, Text } from "react-native";
-import { Action, AuthShell, NavLink, Notice, s } from "@/components/auth-ui";
+import { Action, AuthShell, Field, NavLink, Notice, s } from "@/components/auth-ui";
 import { useProfile } from "@/hooks/use-profile";
 import { uploadPhoto } from "@/lib/uploads";
 
@@ -18,8 +18,11 @@ export default function ProfileScreen() {
   const { profile, loading, error, isSignedIn, refresh, api } = useProfile();
   const { signOut } = useClerk();
   const { user } = useUser();
+  const deleteClerkAccount = useReverification(() => user?.delete());
   const [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deletePhrase, setDeletePhrase] = useState("");
   if (!loading && !isSignedIn)
     return <Redirect href="/(auth)/iniciar-sesion" />;
   async function becomeProvider() {
@@ -52,6 +55,22 @@ export default function ProfileScreen() {
     } catch (e) {
       setMessage(
         e instanceof Error ? e.message : "No se pudo cambiar la foto.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function deleteAccount() {
+    if (!user || deletePhrase.trim().toUpperCase() !== "ELIMINAR") return;
+    setBusy(true);
+    setMessage("");
+    try {
+      await deleteClerkAccount();
+      await signOut().catch(() => undefined);
+      router.replace("/");
+    } catch (e) {
+      setMessage(
+        e instanceof Error ? e.message : "No se pudo eliminar la cuenta. Inténtalo de nuevo.",
       );
     } finally {
       setBusy(false);
@@ -107,6 +126,12 @@ export default function ProfileScreen() {
                   Completar solicitud de prestador
                 </NavLink>
               )}
+              {profile.provider.status !== "verificado" && (
+                <>
+                  <Notice message="Mientras se verifica tu perfil puedes buscar prestadores verificados y agendar citas con ellos." />
+                  <NavLink href="/explore">Buscar prestadores</NavLink>
+                </>
+              )}
             </>
           )}
           {profile.role === "cliente" && (
@@ -129,6 +154,41 @@ export default function ProfileScreen() {
         >
           Cerrar sesión
         </Action>
+      )}
+      {isSignedIn && (
+        confirmDelete ? (
+          <>
+            <Notice message="Esta acción eliminará tu cuenta de OficioCita y cerrará tu sesión. No podrás deshacerla." error />
+            <Field
+              label="Escribe ELIMINAR para confirmar"
+              value={deletePhrase}
+              onChangeText={setDeletePhrase}
+              autoCapitalize="characters"
+              autoCorrect={false}
+            />
+            <Action
+              busy={busy}
+              disabled={deletePhrase.trim().toUpperCase() !== "ELIMINAR"}
+              onPress={deleteAccount}
+            >
+              Eliminar mi cuenta
+            </Action>
+            <Action
+              secondary
+              disabled={busy}
+              onPress={() => {
+                setConfirmDelete(false);
+                setDeletePhrase("");
+              }}
+            >
+              Cancelar
+            </Action>
+          </>
+        ) : (
+          <Action secondary disabled={busy} onPress={() => setConfirmDelete(true)}>
+            Eliminar cuenta
+          </Action>
+        )
       )}
     </AuthShell>
   );

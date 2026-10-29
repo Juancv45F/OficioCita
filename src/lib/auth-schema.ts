@@ -14,6 +14,9 @@ export const signUpSchema = z
     password: passwordSchema,
     confirmPassword: z.string(),
     role: z.enum(["cliente", "prestador"]),
+    legalAccepted: z.literal(true, {
+      message: "Debes aceptar los Términos y Condiciones y el Aviso de Privacidad.",
+    }),
   })
   .refine((d) => d.password === d.confirmPassword, {
     path: ["confirmPassword"],

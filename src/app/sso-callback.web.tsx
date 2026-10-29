@@ -9,8 +9,13 @@ export default function SsoCallback() {
       .handleRedirectCallback({
         signInUrl: "/iniciar-sesion",
         signUpUrl: "/crear-cuenta",
+        secondFactorUrl: "/iniciar-sesion",
+        continueSignUpUrl: "/continuar-registro",
         signInFallbackRedirectUrl: "/continuar-acceso",
         signUpFallbackRedirectUrl: "/continuar-acceso",
+        unsafeMetadata: {
+          requestedRole: sessionStorage.getItem("oficiocita.requestedRole") ?? "cliente",
+        },
       })
       .catch(() =>
         setError(

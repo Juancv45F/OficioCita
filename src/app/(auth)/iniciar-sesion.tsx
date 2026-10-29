@@ -6,6 +6,7 @@ import {
   AuthShell,
   Field,
   PasswordField,
+  OtpCodeField,
   NavLink,
   Notice,
 } from "@/components/auth-ui";
@@ -23,6 +24,40 @@ export default function SignIn() {
     ),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const requiresSecondFactor =
+    signIn?.status === "needs_second_factor" ||
+    signIn?.status === "needs_client_trust";
+  const flowFactor = requiresSecondFactor
+    ? signIn?.supportedSecondFactors?.some((f) => f.strategy === "totp")
+      ? "totp"
+      : signIn?.supportedSecondFactors?.some((f) => f.strategy === "email_code")
+        ? "email"
+        : null
+    : null;
+  const activeFactor = factor ?? flowFactor;
+  const [emailCodeSent, setEmailCodeSent] = useState(false);
+
+  async function requestEmailCode() {
+    if (!signIn) return;
+    const result = await signIn.mfa.sendEmailCode();
+    if (result.error) throw result.error;
+    setEmailCodeSent(true);
+  }
+
+  async function sendEmailCode() {
+    if (!signIn || busy) return;
+    setBusy(true);
+    setError("");
+    if (!activeFactor) setEmailCodeSent(false);
+    try {
+      await requestEmailCode();
+    } catch (e) {
+      setError(authError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function advance() {
     if (!signIn) return;
     if (signIn.status === "complete") {
@@ -37,9 +72,8 @@ export default function SignIn() {
       else if (
         signIn.supportedSecondFactors?.some((f) => f.strategy === "email_code")
       ) {
-        const r = await signIn.mfa.sendEmailCode();
-        if (r.error) throw r.error;
         setFactor("email");
+        await requestEmailCode();
       } else setError("Completa la verificación de tu cuenta para continuar.");
     } else
       setError(
@@ -52,11 +86,11 @@ export default function SignIn() {
     setError("");
     try {
       const r =
-        factor === "totp"
+        activeFactor === "totp"
           ? await signIn.mfa.verifyTOTP({ code })
-          : factor === "backup"
+          : activeFactor === "backup"
             ? await signIn.mfa.verifyBackupCode({ code })
-            : factor === "email"
+            : activeFactor === "email"
               ? await signIn.mfa.verifyEmailCode({ code })
               : await signIn.password({ emailAddress: email.trim(), password });
       if (r.error) throw r.error;
@@ -69,30 +103,39 @@ export default function SignIn() {
   }
   return (
     <AuthShell
-      title={factor ? "Verifica tu acceso" : "Iniciar sesión"}
+      title={activeFactor ? "Verifica tu acceso" : "Iniciar sesión"}
       subtitle={
-        factor === "email"
+        activeFactor === "email"
           ? "Escribe el código que enviamos a tu correo."
-          : factor
+          : activeFactor
             ? "Usa tu aplicación de autenticación."
             : "Bienvenido de nuevo a OficioCita."
       }
     >
       <Notice message={error} error />
-      {factor ? (
+      {activeFactor ? (
         <>
-          <Field
-            label={
-              factor === "backup"
-                ? "Código de respaldo"
-                : "Código de verificación"
-            }
-            value={code}
-            onChangeText={setCode}
-            autoComplete="one-time-code"
-            autoCapitalize="none"
-          />
-          {factor === "totp" && (
+          {activeFactor === "email" && !emailCodeSent && (
+            <Action secondary busy={busy} onPress={sendEmailCode}>
+              Enviar código a mi correo
+            </Action>
+          )}
+          {activeFactor === "backup" ? (
+            <Field
+              label="Código de respaldo"
+              value={code}
+              onChangeText={setCode}
+              autoCapitalize="characters"
+              autoCorrect={false}
+            />
+          ) : (
+            <OtpCodeField
+              label="Código de verificación"
+              value={code}
+              onChangeText={setCode}
+            />
+          )}
+          {activeFactor === "totp" && (
             <Action
               secondary
               onPress={() => {
@@ -109,6 +152,7 @@ export default function SignIn() {
               signIn?.reset();
               setFactor(null);
               setCode("");
+              setEmailCodeSent(false);
             }}
           >
             Volver al inicio de sesión
@@ -136,12 +180,12 @@ export default function SignIn() {
       )}
       <Action
         busy={busy || fetchStatus === "fetching"}
-        disabled={!signIn}
+        disabled={!signIn || (activeFactor === "email" && !emailCodeSent)}
         onPress={submit}
       >
-        {factor ? "Verificar" : "Entrar"}
+        {activeFactor ? "Verificar" : "Entrar"}
       </Action>
-      {!factor && (
+      {!activeFactor && (
         <>
           <NavLink href="/(auth)/recuperar-contrasena">
             ¿Olvidaste tu contraseña?
