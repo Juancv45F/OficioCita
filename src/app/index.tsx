@@ -1,5 +1,10 @@
 import React, { useState, useEffect } from 'react';
+import { Redirect } from 'expo-router'; 
 import { View, Text, StyleSheet, TextInput, FlatList, TouchableOpacity, Platform } from 'react-native';
+
+
+
+
 // Datos de prueba para los oficios
 const OFICIOS = [
   { id: '1', nombre: 'Electricista', icono: '⚡' },
