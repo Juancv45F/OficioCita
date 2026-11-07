@@ -1,136 +1,303 @@
-import { useAuth } from "@clerk/expo";
-import { Redirect } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
-import { Action, AuthShell, colors, NavLink, Notice, s } from "@/components/auth-ui";
-import { useApi } from "@/lib/api";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import { RequireSession } from "@/components/require-session";
+import { ConfirmDialog } from "@/components/ui/dialog";
 import {
-  type Appointment,
+  AppText,
+  Button,
+  Card,
+  ErrorState,
+  Grid,
+  Notice,
+  Page,
+  Pill,
+  Skeleton,
+  StateBlock,
+} from "@/components/ui/primitives";
+import { color, component, radius, space } from "@/constants/theme";
+import { useResource } from "@/hooks/use-resource";
+import { useResponsive } from "@/hooks/use-responsive";
+import {
   appointmentStatusLabel,
-  formatDateTime,
+  formatDateShort,
+  formatFolio,
+  personName,
+  type Appointment,
+  type AppointmentStatusAction,
 } from "@/lib/catalog";
+import { useDataClient } from "@/lib/data-client";
 
-type Lists = { asClient: Appointment[]; asProvider: Appointment[]; loadedAt: number };
-type StatusAction = "cancelar" | "confirmar" | "rechazar" | "completar";
+type Tab = "proximas" | "historial";
+type Role = "cliente" | "prestador";
 
-const fullName = (p?: { firstName: string | null; lastName: string | null }) =>
-  [p?.firstName, p?.lastName].filter(Boolean).join(" ") || "Usuario de OficioCita";
+const notices: Record<string, string> = {
+  guardada: "Cambios guardados. El prestador verá la nueva información.",
+  resena: "Gracias. Tu reseña ya se publicó en el perfil del prestador.",
+};
 
-export default function Appointments() {
-  const { isLoaded, isSignedIn } = useAuth();
-  const api = useApi();
-  const [lists, setLists] = useState<Lists | null>(null);
-  const [tab, setTab] = useState<"cliente" | "prestador">("cliente");
-  const [error, setError] = useState("");
-  const [busyId, setBusyId] = useState("");
+function isUpcoming(appointment: Appointment, now: number) {
+  if (appointment.status === "pendiente") return true;
+  return appointment.status === "confirmada" && new Date(appointment.scheduledAt).getTime() > now;
+}
 
-  const load = useCallback(
-    () =>
-      api<Omit<Lists, "loadedAt">>("/appointments/me").then(
-        (data) => ({ lists: { ...data, loadedAt: Date.now() }, error: "" }),
-        (e) => ({
-          lists: null,
-          error: e instanceof Error ? e.message : "No se pudieron cargar tus citas.",
-        }),
-      ),
-    [api],
+function Segment<T extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <View accessibilityRole="tablist" style={styles.segment}>
+      {options.map((option) => {
+        const selected = option.value === value;
+        return (
+          <Pressable
+            key={option.value}
+            accessibilityRole="tab"
+            accessibilityState={{ selected }}
+            onPress={() => onChange(option.value)}
+            style={({ pressed }) => [
+              styles.segmentItem,
+              selected && styles.segmentSelected,
+              pressed && styles.pressed,
+            ]}
+          >
+            <AppText variant={selected ? "bodyStrong" : "body"} tone="brand">
+              {option.label}
+            </AppText>
+          </Pressable>
+        );
+      })}
+    </View>
   );
-  const apply = (result: Awaited<ReturnType<typeof load>>) => {
-    if (result.lists) setLists(result.lists);
-    setError(result.error);
-  };
+}
 
-  useEffect(() => {
-    if (!isLoaded || !isSignedIn) return;
-    let active = true;
-    void load().then((result) => {
-      if (!active) return;
-      if (result.lists) setLists(result.lists);
-      setError(result.error);
-    });
-    return () => {
-      active = false;
-    };
-  }, [isLoaded, isSignedIn, load]);
+function AppointmentCard({
+  appointment,
+  role,
+  now,
+  busy,
+  onCancel,
+  onStatus,
+}: {
+  appointment: Appointment;
+  role: Role;
+  now: number;
+  busy: boolean;
+  onCancel: () => void;
+  onStatus: (action: AppointmentStatusAction) => void;
+}) {
+  const { id, status, statusReason, service, reviewId } = appointment;
+  const future = new Date(appointment.scheduledAt).getTime() > now;
+  const active = status === "pendiente" || status === "confirmada";
+  const asProvider = role === "prestador";
+  const person = asProvider ? personName(appointment.client) : personName(appointment.provider?.user);
+  return (
+    <Card>
+      <AppText variant="cardTitle" level={2}>
+        {service}
+      </AppText>
+      <View>
+        <AppText tone="muted">{person}</AppText>
+        <AppText tone="muted">{formatDateShort(appointment.scheduledAt)}</AppText>
+        <AppText tone="muted">Folio {formatFolio(id)}</AppText>
+      </View>
+      <Pill
+        label={appointmentStatusLabel[status]}
+        muted={status === "cancelada"}
+        danger={status === "rechazada"}
+      />
+      {!!statusReason && <AppText variant="small">{statusReason}</AppText>}
 
-  if (isLoaded && !isSignedIn) return <Redirect href="/(auth)/iniciar-sesion" />;
+      {asProvider && status === "pendiente" && (
+        <>
+          <Button busy={busy} onPress={() => onStatus("confirmar")}>
+            Confirmar
+          </Button>
+          <Button variant="secondary" busy={busy} onPress={() => onStatus("rechazar")}>
+            Rechazar
+          </Button>
+        </>
+      )}
+      {asProvider && status === "confirmada" && !future && (
+        <Button busy={busy} onPress={() => onStatus("completar")}>
+          Marcar como completada
+        </Button>
+      )}
+      {!asProvider && status === "pendiente" && (
+        <Button href={{ pathname: "/citas/[id]/editar", params: { id } }} label={`Editar cita ${service}`}>
+          Editar cita
+        </Button>
+      )}
+      {!asProvider && status === "completada" && !reviewId && (
+        <Button href={{ pathname: "/citas/[id]/resena", params: { id } }} label={`Reseñar cita ${service}`}>
+          Dejar reseña
+        </Button>
+      )}
+      {!asProvider && status === "completada" && !!reviewId && (
+        <AppText variant="small" tone="muted">
+          Ya dejaste tu reseña. Puedes verla en tu perfil.
+        </AppText>
+      )}
+      {active && future && (!asProvider || status === "confirmada") && (
+        <Button variant="ghost" busy={busy} onPress={onCancel} label={`Cancelar cita ${service}`}>
+          Cancelar cita
+        </Button>
+      )}
+    </Card>
+  );
+}
 
-  async function update(id: string, action: StatusAction) {
+function Appointments() {
+  const params = useLocalSearchParams<{ tab?: string; aviso?: string }>();
+  const client = useDataClient();
+  const { desktop } = useResponsive();
+  const [role, setRole] = useState<Role>("cliente");
+  const [cancelling, setCancelling] = useState<Appointment | null>(null);
+  const [message, setMessage] = useState("");
+  const [failure, setFailure] = useState("");
+  const [busyId, setBusyId] = useState("");
+  const tab: Tab = params.tab === "historial" ? "historial" : "proximas";
+
+  const lists = useResource(
+    useCallback(async () => {
+      const data = await client.listAppointments();
+      return { ...data, loadedAt: Date.now() };
+    }, [client]),
+  );
+  const { reload } = lists;
+  useFocusEffect(useCallback(() => reload(), [reload]));
+
+  async function changeStatus(id: string, action: AppointmentStatusAction) {
     setBusyId(id);
-    setError("");
+    setFailure("");
+    setMessage("");
     try {
-      await api(`/appointments/${id}/status`, {
-        method: "PATCH",
-        body: JSON.stringify({ action }),
-      });
-      apply(await load());
+      await client.changeAppointmentStatus(id, action);
+      reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo actualizar la cita.");
+      setFailure(e instanceof Error ? e.message : "No se pudo actualizar la cita. Inténtalo de nuevo.");
     } finally {
       setBusyId("");
     }
   }
 
-  const receives = !!lists?.asProvider.length;
-  const items = tab === "prestador" ? lists?.asProvider : lists?.asClient;
-  const now = lists?.loadedAt ?? 0;
+  const data = lists.data;
+  const now = data?.loadedAt ?? 0;
+  const receives = !!data?.asProvider.length;
+  const source = (role === "prestador" ? data?.asProvider : data?.asClient) ?? [];
+  const items = source.filter((item) => isUpcoming(item, now) === (tab === "proximas"));
+  const notice = message || notices[params.aviso ?? ""] || "";
 
   return (
-    <AuthShell title="Mis citas">
-      {!lists && !error && <ActivityIndicator accessibilityLabel="Cargando citas" />}
-      <Notice message={error} error />
+    <Page title="Mis citas" subtitle="Consulta tus solicitudes y su estado.">
       {receives && (
-        <View style={s.row}>
-          <View style={{ flex: 1 }}>
-            <Action secondary={tab !== "cliente"} selected={tab === "cliente"} onPress={() => setTab("cliente")}>
-              Solicitadas
-            </Action>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Action secondary={tab !== "prestador"} selected={tab === "prestador"} onPress={() => setTab("prestador")}>
-              Recibidas
-            </Action>
-          </View>
+        <Segment
+          value={role}
+          onChange={setRole}
+          options={[
+            { value: "cliente", label: "Solicitadas" },
+            { value: "prestador", label: "Recibidas" },
+          ]}
+        />
+      )}
+      <Segment
+        value={tab}
+        onChange={(next) => router.setParams({ tab: next })}
+        options={[
+          { value: "proximas", label: "Próximas" },
+          { value: "historial", label: "Historial" },
+        ]}
+      />
+      <Notice message={notice} />
+      <Notice message={failure} error />
+
+      {lists.error && !data ? (
+        <ErrorState error={lists.error} onRetry={reload} />
+      ) : !data ? (
+        <View accessibilityLabel="Cargando citas">
+          <Skeleton height={200} />
         </View>
+      ) : items.length === 0 ? (
+        <StateBlock
+          title={tab === "proximas" ? "No tienes citas próximas" : "Tu historial está vacío"}
+          message={
+            tab === "proximas"
+              ? "Busca un prestador y envía tu primera solicitud."
+              : "Aquí verás las citas completadas, canceladas o rechazadas."
+          }
+          action={
+            tab === "proximas" ? (
+              <Button variant="secondary" href="/explore">
+                Buscar prestadores
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <Grid columns={desktop ? 2 : 1}>
+          {items.map((appointment) => (
+            <AppointmentCard
+              key={appointment.id}
+              appointment={appointment}
+              role={role}
+              now={now}
+              busy={busyId === appointment.id}
+              onCancel={() => setCancelling(appointment)}
+              onStatus={(action) => void changeStatus(appointment.id, action)}
+            />
+          ))}
+        </Grid>
       )}
-      {lists && !items?.length && (
-        <>
-          <Notice message="Todavía no tienes citas." />
-          <NavLink href="/explore">Buscar prestadores</NavLink>
-        </>
-      )}
-      {items?.map((a) => {
-        const future = new Date(a.scheduledAt).getTime() > now;
-        const active = a.status === "pendiente" || a.status === "confirmada";
-        const asProvider = tab === "prestador";
-        return (
-          <View key={a.id} style={{ gap: 6, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: colors.border }}>
-            <Text style={[s.label, { fontWeight: "700" }]}>
-              {a.service} · {asProvider ? fullName(a.client) : fullName(a.provider?.user)}
-            </Text>
-            <Text style={s.description}>{formatDateTime(a.scheduledAt)}</Text>
-            <Text style={s.description}>{a.address}</Text>
-            <Text style={[s.description, { fontSize: 14 }]}>{a.description}</Text>
-            <Notice message={appointmentStatusLabel[a.status] + (a.statusReason ? `: ${a.statusReason}` : "")} />
-            {asProvider && a.status === "pendiente" && (
-              <View style={s.row}>
-                <View style={{ flex: 1 }}>
-                  <Action busy={busyId === a.id} onPress={() => update(a.id, "confirmar")}>Confirmar</Action>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Action secondary busy={busyId === a.id} onPress={() => update(a.id, "rechazar")}>Rechazar</Action>
-                </View>
-              </View>
-            )}
-            {asProvider && a.status === "confirmada" && !future && (
-              <Action busy={busyId === a.id} onPress={() => update(a.id, "completar")}>Marcar como completada</Action>
-            )}
-            {active && future && (asProvider ? a.status === "confirmada" : true) && (
-              <Action secondary busy={busyId === a.id} onPress={() => update(a.id, "cancelar")}>Cancelar cita</Action>
-            )}
-          </View>
-        );
-      })}
-    </AuthShell>
+      <AppText variant="small" tone="muted">
+        Las citas canceladas permanecen en tu historial.
+      </AppText>
+
+      <ConfirmDialog
+        visible={!!cancelling}
+        title="¿Cancelar esta cita?"
+        description={
+          cancelling
+            ? `${cancelling.service}, ${formatDateShort(cancelling.scheduledAt)}. La cita quedará en tu historial.`
+            : ""
+        }
+        confirmLabel="Cancelar cita"
+        onClose={() => setCancelling(null)}
+        onConfirm={async () => {
+          if (!cancelling) return;
+          await client.changeAppointmentStatus(cancelling.id, "cancelar");
+          setCancelling(null);
+          setMessage("Cita cancelada. Permanece en tu historial.");
+          reload();
+        }}
+      />
+    </Page>
   );
 }
+
+export default function AppointmentsScreen() {
+  return (
+    <RequireSession>
+      <Appointments />
+    </RequireSession>
+  );
+}
+
+const styles = StyleSheet.create({
+  segment: { flexDirection: "row", gap: space.xs },
+  segmentItem: {
+    flex: 1,
+    maxWidth: 200,
+    minHeight: component.button.height,
+    borderRadius: radius.action,
+    backgroundColor: color.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  segmentSelected: { backgroundColor: color.tint },
+  pressed: { opacity: 0.8 },
+});
