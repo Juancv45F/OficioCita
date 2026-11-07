@@ -1,109 +1,238 @@
-import { useAuth } from "@clerk/expo";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
-import { ActivityIndicator, Image, Pressable, Text, View } from "react-native";
-import { AuthShell, colors, Field, NavLink, Notice, s } from "@/components/auth-ui";
-import { useApi } from "@/lib/api";
-import { type CatalogProvider, formatRate } from "@/lib/catalog";
+import { useCallback, useEffect, useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { RequireSession } from "@/components/require-session";
+import { openSuggestion, SearchBox } from "@/components/search-box";
+import { SearchIcon } from "@/components/ui/icons";
+import { SelectField } from "@/components/ui/pickers";
+import {
+  AppText,
+  Button,
+  Card,
+  ErrorState,
+  Grid,
+  Page,
+  Pagination,
+  Skeleton,
+  StateBlock,
+} from "@/components/ui/primitives";
+import { color, space } from "@/constants/theme";
+import { useResource } from "@/hooks/use-resource";
+import { useResponsive } from "@/hooks/use-responsive";
+import { formatRate, formatRating, type CatalogProvider, type Suggestion } from "@/lib/catalog";
+import { useDataClient } from "@/lib/data-client";
 
-export default function Search() {
-  const { q } = useLocalSearchParams<{ q?: string }>();
-  const { isLoaded, isSignedIn } = useAuth();
-  const api = useApi();
-  const [query, setQuery] = useState(q || "");
-  const [providers, setProviders] = useState<CatalogProvider[] | null>(null);
-  const [error, setError] = useState("");
+const PAGE_SIZE = 6;
+const SEARCH_DELAY_MS = 300;
 
-  useEffect(() => {
-    if (!isLoaded || !isSignedIn) return;
-    let active = true;
-    // Espera a que el usuario deje de escribir antes de consultar
-    const timer = setTimeout(() => {
-      api<CatalogProvider[]>(`/catalog/providers?q=${encodeURIComponent(query.trim())}`)
-        .then((list) => {
-          if (!active) return;
-          setProviders(list);
-          setError("");
-        })
-        .catch((e) => {
-          if (active) setError(e instanceof Error ? e.message : "No se pudo cargar el catálogo.");
-        });
-    }, 300);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [api, isLoaded, isSignedIn, query]);
+const ratingOptions = [
+  { value: "", label: "Cualquier valoración" },
+  { value: "4.5", label: "4.5 o más" },
+  { value: "4", label: "4 o más" },
+  { value: "3", label: "3 o más" },
+];
 
+type Params = { q?: string; trade?: string; zone?: string; minRating?: string; page?: string };
+
+function ProviderCard({ provider }: { provider: CatalogProvider }) {
   return (
-    <AuthShell title="Buscar servicios" subtitle="Prestadores verificados por OficioCita.">
-      <Field
-        label="¿Qué servicio necesitas?"
-        value={query}
-        onChangeText={setQuery}
-        placeholder="Electricista, plomería, tu ciudad…"
-      />
-      {isLoaded && !isSignedIn && (
-        <>
-          <Notice message="Inicia sesión para ver a los prestadores y agendar citas." />
-          <NavLink href="/(auth)/iniciar-sesion">Iniciar sesión</NavLink>
-        </>
-      )}
-      <Notice message={error} error />
-      {isSignedIn && !providers && !error && (
-        <ActivityIndicator accessibilityLabel="Cargando prestadores" />
-      )}
-      {providers?.length === 0 && (
-        <Notice message="No encontramos prestadores verificados para tu búsqueda. Prueba con otro oficio o ciudad." />
-      )}
-      {providers?.map((p) => (
-        <Pressable
-          key={p.id}
-          accessibilityRole="button"
-          accessibilityLabel={`Ver perfil de ${p.name}`}
-          onPress={() => router.push({ pathname: "/prestador/[id]", params: { id: p.id } })}
-          style={({ pressed }) => [
-            {
-              flexDirection: "row",
-              gap: 12,
-              padding: 14,
-              borderRadius: 14,
-              borderWidth: 1,
-              borderColor: colors.border,
-              alignItems: "center",
-            },
-            pressed && { opacity: 0.8 },
-          ]}
-        >
-          {p.avatarUrl ? (
-            <Image source={{ uri: p.avatarUrl }} style={{ width: 52, height: 52, borderRadius: 26 }} />
-          ) : (
-            <View
-              style={{
-                width: 52,
-                height: 52,
-                borderRadius: 26,
-                backgroundColor: colors.tint,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Text style={{ color: colors.brand, fontWeight: "700", fontSize: 20 }}>
-                {p.name.charAt(0) || "?"}
-              </Text>
-            </View>
-          )}
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={[s.label, { fontWeight: "700" }]}>{p.name}</Text>
-            <Text style={s.description}>{p.trades.join(" · ")}</Text>
-            <Text style={[s.description, { fontSize: 14 }]}>
-              {[p.city, p.yearsExperience != null && `${p.yearsExperience} años de experiencia`, formatRate(p.rates)]
-                .filter(Boolean)
-                .join(" · ")}
-            </Text>
-          </View>
-        </Pressable>
-      ))}
-    </AuthShell>
+    <Card>
+      <AppText variant="cardTitle" level={2}>
+        {provider.name}
+      </AppText>
+      <View>
+        <AppText tone="muted">
+          {[provider.trades.join(", "), provider.zone].filter(Boolean).join(" · ")}
+        </AppText>
+        <AppText tone="muted">{formatRating(provider.ratingAverage, provider.reviewCount)}</AppText>
+        <AppText tone="muted">{formatRate(provider.rates)}</AppText>
+      </View>
+      <Button
+        variant="secondary"
+        href={{ pathname: "/prestador/[id]", params: { id: provider.id } }}
+        label={`Ver perfil de ${provider.name}`}
+      >
+        Ver perfil
+      </Button>
+    </Card>
   );
 }
+
+function ProviderSkeleton() {
+  return (
+    <Card>
+      <Skeleton height={26} width="60%" />
+      <Skeleton height={72} />
+      <Skeleton height={48} />
+    </Card>
+  );
+}
+
+function Results() {
+  const params = useLocalSearchParams<Params>();
+  const client = useDataClient();
+  const { desktop } = useResponsive();
+  const q = params.q ?? "";
+  const trade = params.trade ?? "";
+  const zone = params.zone ?? "";
+  const minRating = params.minRating ?? "";
+  const page = Math.max(1, Number(params.page) || 1);
+  const [query, setQuery] = useState(q);
+
+  const filter = useCallback((next: Params) => {
+    router.setParams({ ...next, page: next.page ?? undefined });
+  }, []);
+
+  useEffect(() => {
+    if (query.trim() === q) return;
+    const timer = setTimeout(() => filter({ q: query.trim() || undefined }), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [query, q, filter]);
+
+  const trades = useResource(useCallback(() => client.listTrades(), [client]));
+  const zones = useResource(useCallback(() => client.listZones(), [client]));
+  const results = useResource(
+    useCallback(
+      () =>
+        client.listProviders({
+          q,
+          trade,
+          zone,
+          minRating: minRating ? Number(minRating) : undefined,
+          page,
+          pageSize: PAGE_SIZE,
+        }),
+      [client, q, trade, zone, minRating, page],
+    ),
+  );
+
+  const filtered = !!(q || trade || zone || minRating);
+  const clear = () => {
+    setQuery("");
+    filter({ q: undefined, trade: undefined, zone: undefined, minRating: undefined });
+  };
+  const pick = (item: Suggestion) => {
+    if (item.kind === "provider") {
+      openSuggestion(item);
+      return;
+    }
+    setQuery("");
+    filter(item.kind === "zone" ? { q: undefined, zone: item.zone } : { q: undefined, trade: item.trade });
+  };
+  const total = results.data?.total ?? 0;
+  const columns = desktop ? 2 : 1;
+
+  return (
+    <Page title="Encuentra tu oficio">
+      <View style={styles.filters}>
+        <SearchBox
+          label="Buscar servicio"
+          placeholder="Ej. fuga, contactos, chapa"
+          value={query}
+          onChangeText={setQuery}
+          onSubmit={(text) => filter({ q: text || undefined })}
+          onPick={pick}
+        />
+        <View style={styles.selects}>
+          <View style={desktop ? styles.select : styles.selectFit}>
+            <SelectField
+              compact
+              label="Zona"
+              value={zone}
+              options={[
+                { value: "", label: "Todas las zonas" },
+                ...(zones.data ?? []).map((value) => ({ value, label: value })),
+              ]}
+              onChange={(value) => filter({ zone: value || undefined })}
+            />
+          </View>
+          <View style={desktop ? styles.select : styles.selectFit}>
+            <SelectField
+              compact
+              label="Oficio"
+              value={trade}
+              options={[
+                { value: "", label: "Todos los oficios" },
+                ...(trades.data?.items ?? []).map((item) => ({ value: item.trade, label: item.trade })),
+              ]}
+              onChange={(value) => filter({ trade: value || undefined })}
+            />
+          </View>
+          <View style={desktop ? styles.select : styles.selectFit}>
+            <SelectField
+              compact
+              label="Valoración"
+              value={minRating}
+              options={ratingOptions}
+              onChange={(value) => filter({ minRating: value || undefined })}
+            />
+          </View>
+        </View>
+        {filtered && (
+          <Button variant="secondary" onPress={clear} style={styles.clear}>
+            Limpiar filtros
+          </Button>
+        )}
+      </View>
+
+      {results.error ? (
+        <ErrorState error={results.error} onRetry={results.reload} />
+      ) : results.loading ? (
+        <View style={styles.results} accessibilityLabel="Cargando prestadores">
+          <Grid columns={columns}>
+            {[0, 1].map((item) => (
+              <ProviderSkeleton key={item} />
+            ))}
+          </Grid>
+        </View>
+      ) : total === 0 ? (
+        <StateBlock
+          icon={<SearchIcon tint={color.muted} />}
+          title="Sin resultados"
+          message="No encontramos prestadores con esa búsqueda. Prueba con otra palabra, otra colonia o quita un filtro."
+          action={
+            filtered ? (
+              <Button variant="secondary" onPress={clear}>
+                Limpiar filtros
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <View style={styles.results}>
+          <AppText variant="smallStrong" tone="muted" accessibilityLiveRegion="polite">
+            {total} {total === 1 ? "prestador encontrado" : "prestadores encontrados"}
+          </AppText>
+          <Grid columns={columns}>
+            {(results.data?.items ?? []).map((provider) => (
+              <ProviderCard key={provider.id} provider={provider} />
+            ))}
+          </Grid>
+          <Pagination
+            page={page}
+            total={total}
+            pageSize={PAGE_SIZE}
+            onChange={(next) => router.setParams({ page: String(next) })}
+          />
+        </View>
+      )}
+    </Page>
+  );
+}
+
+export default function Search() {
+  return (
+    <RequireSession>
+      <Results />
+    </RequireSession>
+  );
+}
+
+const styles = StyleSheet.create({
+  filters: { gap: space.sm, zIndex: 10 },
+  selects: { flexDirection: "row", gap: space.xs },
+  select: { flex: 1, minWidth: 0 },
+  selectFit: { flexGrow: 1, flexShrink: 1, flexBasis: "auto", minWidth: 0 },
+  clear: { alignSelf: "flex-start" },
+  results: { gap: space.md },
+});
