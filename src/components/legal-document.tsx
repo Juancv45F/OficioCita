@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { useNavigation } from "expo-router";
 import { Text, View } from "react-native";
 import { Action, AuthShell, s } from "@/components/auth-ui";
 import { LEGAL_UPDATED, type LegalSection } from "@/constants/legal";
@@ -10,6 +10,8 @@ export function LegalDocument({
   title: string;
   sections: LegalSection[];
 }) {
+  // El router imperativo no existe durante el render estático: lanza y deja la ruta sin HTML
+  const navigation = useNavigation();
   return (
     <AuthShell title={title} subtitle={`Última actualización: ${LEGAL_UPDATED}`}>
       {sections.map((section) => (
@@ -24,8 +26,8 @@ export function LegalDocument({
           ))}
         </View>
       ))}
-      {router.canGoBack() && (
-        <Action secondary onPress={() => router.back()}>
+      {navigation.canGoBack() && (
+        <Action secondary onPress={() => navigation.goBack()}>
           Volver
         </Action>
       )}
