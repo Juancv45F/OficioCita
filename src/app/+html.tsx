@@ -1,5 +1,6 @@
 import { ScrollViewStyleReset, useServerDocumentContext } from "expo-router/html";
 import React from "react";
+import { color, webGlobalCss } from "@/constants/theme";
 
 export default function Root({ children }: { children: React.ReactNode }) {
   // SDK 58: estilos de react-native-web, CSS y scripts llegan por este contexto;
@@ -20,9 +21,10 @@ export default function Root({ children }: { children: React.ReactNode }) {
         <link rel="manifest" href="/manifest.json" />
 
         {/* Color de la barra superior en móviles (usando tu naranja) */}
-        <meta name="theme-color" content="#FFA600" />
+        <meta name="theme-color" content={color.brand} />
 
         <ScrollViewStyleReset />
+        <style dangerouslySetInnerHTML={{ __html: webGlobalCss }} />
         {headNodes}
       </head>
       <body {...bodyAttributes}>
