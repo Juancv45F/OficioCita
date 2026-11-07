@@ -13,18 +13,19 @@ import {
   type TextInputProps,
   useWindowDimensions,
   View,
-  Image
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { color } from "@/constants/theme";
+import { useHydrated } from "@/hooks/use-responsive";
 
 export const colors = {
-  brand: "#164E63",
-  ink: "#102F3A",
-  muted: "#536872",
-  background: "#F5F8F8",
-  tint: "#E4F1F1",
-  border: "#C9D6DA",
-  danger: "#B42318",
+  brand: color.brand,
+  ink: color.ink,
+  muted: color.muted,
+  background: color.background,
+  tint: color.tint,
+  border: color.border,
+  danger: color.danger,
 };
 export function Action({
   children,
@@ -193,7 +194,7 @@ export function Notice({
       accessibilityLiveRegion="polite"
       style={[
         s.notice,
-        error && { backgroundColor: "#FFF1EF", color: colors.danger },
+        error && { backgroundColor: color.dangerSurface, color: colors.danger },
       ]}
     >
       {message}
@@ -249,9 +250,11 @@ export function AuthShell({
   subtitle,
   children,
 }: PropsWithChildren<{ title: string; subtitle?: string }>) {
-  const desktop = useWindowDimensions().width >= 900;
+  const { width } = useWindowDimensions();
+  // El HTML estático no conoce el ancho: la hidratación debe empezar igual
+  const desktop = useHydrated() && width >= 900;
   return (
-    <SafeAreaView style={s.safe}>
+    <SafeAreaView edges={["left", "right"]} style={s.safe}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -260,14 +263,6 @@ export function AuthShell({
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ flexGrow: 1 }}
         >
-          <View style={s.header}>
-            <Link href="/" style={s.brand}>
-               <Image source={require('@/assets/images/icon.png')} style={s.imagen}/>
-               <Text> OficioCita</Text>
-                 
-            </Link>
-            <NavLink href="/">Volver a Inicio</NavLink>
-          </View>
           <View style={[s.layout, desktop && s.desktop]}>
             {desktop && (
               <View style={s.welcome}>
@@ -287,20 +282,6 @@ export function AuthShell({
               {children}
             </View>
           </View>
-          <View style={s.nav}>
-            {(
-              [
-                ["Inicio", "/"],
-                ["Buscar", "/explore"],
-                ["Mis citas", "/mis-citas"],
-                ["Perfil", "/perfil"],
-              ] as const
-            ).map(([label, href]) => (
-              <NavLink key={href} href={href}>
-                {label}
-              </NavLink>
-            ))}
-          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -308,18 +289,6 @@ export function AuthShell({
 }
 export const s = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  header: {
-    backgroundColor: "white",
-    padding: 20,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  imagen: {
-    width: 30,  
-    height: 30, 
-  },
-  brand: { color: colors.brand, fontSize: 24, fontWeight: "700" },
   layout: {
     padding: 20,
     paddingVertical: 28,
@@ -444,12 +413,6 @@ export const s = StyleSheet.create({
     color: colors.brand,
     fontSize: 15,
     lineHeight: 22,
-  },
-  nav: {
-    backgroundColor: "white",
-    flexDirection: "row",
-    justifyContent: "space-around",
-    padding: 12,
   },
   row: { flexDirection: "row", gap: 12 },
 });
