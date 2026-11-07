@@ -1,204 +1,90 @@
-import React, { useState, useEffect } from "react";
-import { useAuth } from "@clerk/expo";
-import { Link, router } from "expo-router";
-import { colors, s } from "@/components/auth-ui";
+import { router } from "expo-router";
+import { useCallback, useState } from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
 import {
-  View,
-  Text,
-  StyleSheet,
-  TextInput,
-  FlatList,
-  TouchableOpacity,
-  Platform,
-} from "react-native";
-// Datos de prueba para los oficios
-const OFICIOS = [
-  { id: "1", nombre: "Electricista", icono: "⚡" },
-  { id: "2", nombre: "Plomería", icono: "🔧" },
-  { id: "3", nombre: "Carpintería", icono: "🪚" },
-  { id: "4", nombre: "Limpieza", icono: "🧹" },
-];
+  AllTrades,
+  Band,
+  ForProviders,
+  HomeFooter,
+  HowItWorks,
+  InstallApp,
+  TopProviders,
+  TopTrades,
+  Trust,
+} from "@/components/home-sections";
+import { SearchBox } from "@/components/search-box";
+import { AppText, Button } from "@/components/ui/primitives";
+import { color, component, radius, space } from "@/constants/theme";
+import { useResource } from "@/hooks/use-resource";
+import { useResponsive } from "@/hooks/use-responsive";
+import { useDataClient } from "@/lib/data-client";
 
 export default function HomeScreen() {
-  const { isSignedIn } = useAuth();
+  const client = useDataClient();
+  const { desktop, wide } = useResponsive();
   const [query, setQuery] = useState("");
+  const home = useResource(
+    useCallback(async () => {
+      const [top, providers, trades] = await Promise.all([
+        client.listTopTrades(),
+        client.listTopProviders(),
+        client.listTrades(),
+      ]);
+      return { top, providers, trades: trades.items };
+    }, [client]),
+  );
 
-  // Estado para guardar el evento de instalación
-  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
-
-  useEffect(() => {
-    // Solo ejecutamos esto si estamos en la web
-    if (Platform.OS !== "web") return;
-
-    const handleBeforeInstallPrompt = (e: any) => {
-      // Previene que aparezca el mini-mensaje nativo del navegador
-      e.preventDefault();
-      // Guarda el evento para que podamos lanzarlo cuando el usuario haga clic
-      setDeferredPrompt(e);
-    };
-
-    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
-
-    return () => {
-      window.removeEventListener(
-        "beforeinstallprompt",
-        handleBeforeInstallPrompt,
-      );
-    };
-  }, []);
-
-  const handleInstalarApp = async () => {
-    if (!deferredPrompt) return;
-
-    // Muestra el aviso de instalación real del navegador
-    deferredPrompt.prompt();
-
-    // Espera a ver qué responde el usuario
-    const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === "accepted") {
-      console.log("El usuario aceptó la instalación");
-      setDeferredPrompt(null); // Oculta el botón una vez instalado
-    }
-  };
+  const search = (text = query.trim()) =>
+    router.push({ pathname: "/explore", params: text ? { q: text } : {} });
 
   return (
-    <View style={styles.container}>
-      {/* Encabezado */}
-      <View style={styles.header}>
-        <Text style={styles.title}>OficioCita</Text>
-        <Text style={styles.subtitle}>Encuentra profesionales cerca de ti</Text>
-        <View style={{ flexDirection: "row", gap: 20 }}>
-          <Link
-            href={isSignedIn ? "/perfil" : "/(auth)/iniciar-sesion"}
-            style={s.link}
-          >
-            {isSignedIn ? "Mi perfil" : "Iniciar sesión"}
-          </Link>
-          {!isSignedIn && (
-            <Link href="/(auth)/crear-cuenta" style={s.link}>
-              Crear cuenta
-            </Link>
-          )}
+    <ScrollView keyboardShouldPersistTaps="handled" style={styles.flex}>
+      <Band tone="brand" style={styles.hero}>
+        <View style={wide ? styles.heroRow : styles.heroStack}>
+          <View style={[styles.heroText, wide && styles.flex]}>
+            <AppText variant={desktop ? "display" : "hero"} tone="onBrand" level={1}>
+              Arregla tu casa en Aguascalientes
+            </AppText>
+            <AppText tone="onBrand">
+              Plomeros, electricistas, carpinteros y más prestadores verificados. Compara opiniones
+              y precios, y pide tu cita desde el teléfono.
+            </AppText>
+          </View>
+          <View style={[styles.searchCard, wide && styles.flex]}>
+            <SearchBox
+              label="¿Qué necesitas arreglar?"
+              placeholder="Ej. fuga de agua"
+              value={query}
+              onChangeText={setQuery}
+              onSubmit={search}
+            />
+            <Button onPress={() => search()}>Buscar servicios</Button>
+          </View>
         </View>
-      </View>
-
-      {/* Barra de búsqueda */}
-      <TextInput
-        accessibilityLabel="Buscar servicios"
-        value={query}
-        onChangeText={setQuery}
-        onSubmitEditing={() =>
-          router.push({ pathname: "/explore", params: { q: query } })
-        }
-        style={styles.searchInput}
-        placeholder="¿Qué servicio necesitas hoy?"
-        placeholderTextColor="#999"
-      />
-
-      {/* Lista de Categorías */}
-      <Text style={styles.sectionTitle}>Categorías populares</Text>
-      <FlatList
-        data={OFICIOS}
-        numColumns={2}
-        keyExtractor={(item) => item.id}
-        columnWrapperStyle={styles.row}
-        renderItem={({ item }) => (
-          <TouchableOpacity
-            accessibilityRole="button"
-            onPress={() =>
-              router.push({ pathname: "/explore", params: { q: item.nombre } })
-            }
-            style={styles.card}
-          >
-            <Text style={styles.cardIcon}>{item.icono}</Text>
-            <Text style={styles.cardTitle}>{item.nombre}</Text>
-          </TouchableOpacity>
-        )}
-      />
-      {deferredPrompt && (
-        <TouchableOpacity
-          accessibilityRole="button"
-          onPress={handleInstalarApp}
-        >
-          <Text style={s.link}>Instalar OficioCita</Text>
-        </TouchableOpacity>
-      )}
-      <View style={s.nav}>
-        {(
-          [
-            ["Inicio", "/"],
-            ["Buscar", "/explore"],
-            ["Mis citas", "/mis-citas"],
-            ["Perfil", "/perfil"],
-          ] as const
-        ).map(([label, href]) => (
-          <Link key={href} href={href} style={s.link}>
-            {label}
-          </Link>
-        ))}
-      </View>
-    </View>
+      </Band>
+      <TopTrades resource={home} />
+      {!home.error && <TopProviders data={home.data} />}
+      {!home.error && <AllTrades data={home.data} />}
+      <HowItWorks />
+      <Trust />
+      <InstallApp />
+      <ForProviders />
+      <HomeFooter />
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-    paddingTop: 50,
-    paddingHorizontal: 20,
-  },
-  header: {
-    marginBottom: 20,
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: "bold",
-    color: colors.brand,
-  },
-  subtitle: {
-    fontSize: 16,
-    color: "#666",
-    marginTop: 4,
-  },
-  searchInput: {
-    backgroundColor: "#ffffff",
-    padding: 15,
-    borderRadius: 10,
-    fontSize: 16,
-    borderWidth: 1,
-    borderColor: "#e1e4e8",
-    marginBottom: 30,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: "600",
-    color: "#333",
-    marginBottom: 15,
-  },
-  row: {
-    justifyContent: "space-between",
-  },
-  card: {
-    backgroundColor: "#ffffff",
-    width: "48%",
-    padding: 20,
-    borderRadius: 12,
-    alignItems: "center",
-    marginBottom: 15,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 5,
-    elevation: 2,
-  },
-  cardIcon: {
-    fontSize: 32,
-    marginBottom: 10,
-  },
-  cardTitle: {
-    fontSize: 14,
-    fontWeight: "500",
-    color: "#444",
+  flex: { flex: 1, minWidth: 0 },
+  hero: { zIndex: 10 },
+  heroRow: { flexDirection: "row", alignItems: "center", gap: space.huge },
+  heroStack: { gap: space.xl },
+  heroText: { gap: space.md },
+  searchCard: {
+    zIndex: 10,
+    gap: space.md,
+    padding: component.panel.padding,
+    borderRadius: radius.card,
+    backgroundColor: color.surface,
   },
 });
