@@ -23,6 +23,7 @@ export default function Root({ children }: { children: React.ReactNode }) {
         {/* Color de la barra superior en móviles (usando tu naranja) */}
         <meta name="theme-color" content={color.brand} />
 
+        <script dangerouslySetInnerHTML={{ __html: registerServiceWorker }} />
         <ScrollViewStyleReset />
         <style dangerouslySetInnerHTML={{ __html: webGlobalCss }} />
         {headNodes}
@@ -34,3 +35,17 @@ export default function Root({ children }: { children: React.ReactNode }) {
     </html>
   );
 }
+
+// Registra el SW y le pasa los recursos ya descargados para que la app abra sin red
+const registerServiceWorker = `
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("/service-worker.js").then(function () {
+      return navigator.serviceWorker.ready;
+    }).then(function (reg) {
+      var urls = [location.href].concat(performance.getEntriesByType("resource").map(function (e) { return e.name; }));
+      reg.active && reg.active.postMessage({ type: "precache", urls: urls });
+    }).catch(function () {});
+  });
+}
+`;

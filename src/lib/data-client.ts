@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useMemo } from "react";
 import { useApi } from "@/lib/api";
 import type {
@@ -17,9 +18,10 @@ import type {
 } from "@/lib/catalog";
 import { buildSuggestions, rankProviders, rankTrades } from "@/lib/catalog";
 import { mockClient } from "@/lib/mock/client";
+import { cachedProviders, networkFirst, offlineFallback, rememberProviders } from "@/lib/offline-cache";
 
-/** Para usar la API real: EXPO_PUBLIC_USE_MOCKS=false. Este es el único punto de cambio. */
-export const USE_MOCKS = process.env.EXPO_PUBLIC_USE_MOCKS !== "false";
+/** Para usar los datos simulados: EXPO_PUBLIC_USE_MOCKS=true. Este es el único punto de cambio. */
+export const USE_MOCKS = process.env.EXPO_PUBLIC_USE_MOCKS === "true";
 
 export type OficioCitaClient = {
   listTrades(): Promise<{ items: TradeCount[] }>;
@@ -63,7 +65,7 @@ const fromApi = ({ city, ...provider }: ApiProvider): CatalogProvider => ({ ...p
 
 function createApiClient(api: Api): OficioCitaClient {
   const client: OficioCitaClient = {
-    listTrades: () => api("/catalog/trades"),
+    listTrades: () => networkFirst(AsyncStorage, "/catalog/trades", () => api("/catalog/trades")),
     // Faltan endpoints de ranking: se calcula sobre la primera página amplia del catálogo
     listTopTrades: async () => rankTrades((await client.listProviders({ pageSize: 100 })).items),
     listTopProviders: async () =>
@@ -90,18 +92,36 @@ function createApiClient(api: Api): OficioCitaClient {
         providers: providers?.items ?? [],
       });
     },
-    listProviders: async ({ zone, ...query }) => {
-      const page = await api<Paginated<ApiProvider>>(
-        `/catalog/providers${queryString({ ...query, city: zone })}`,
+    listProviders: ({ zone, ...query }) => {
+      const path = `/catalog/providers${queryString({ ...query, city: zone })}`;
+      return offlineFallback(
+        AsyncStorage,
+        path,
+        async () => {
+          const page = await api<Paginated<ApiProvider>>(path);
+          const items = page.items.map(fromApi);
+          await rememberProviders(AsyncStorage, items);
+          return { ...page, items };
+        },
+        // shortcut: sin red y sin esa consulta exacta se muestra todo el directorio guardado, sin filtros
+        async () => {
+          const items = Object.values(await cachedProviders<CatalogProvider>(AsyncStorage));
+          return items.length ? { items, total: items.length, page: 1, pageSize: items.length } : undefined;
+        },
       );
-      return { ...page, items: page.items.map(fromApi) };
     },
-    getProvider: async (id) =>
-      fromApi(await api<ApiProvider>(`/catalog/providers/${encodeURIComponent(id)}`)),
-    listReviews: (id, page) =>
-      api(`/catalog/providers/${encodeURIComponent(id)}/reviews${queryString(page)}`),
-    // El contrato no expone las reseñas propias; Perfil oculta la sección sin mocks
-    listMyReviews: async () => [],
+    getProvider: (id) =>
+      offlineFallback(
+        AsyncStorage,
+        `/catalog/providers/${id}`,
+        async () => fromApi(await api<ApiProvider>(`/catalog/providers/${encodeURIComponent(id)}`)),
+        async () => (await cachedProviders<CatalogProvider>(AsyncStorage))[id],
+      ),
+    listReviews: (id, page) => {
+      const path = `/catalog/providers/${encodeURIComponent(id)}/reviews${queryString(page)}`;
+      return networkFirst(AsyncStorage, path, () => api(path));
+    },
+    listMyReviews: () => api("/reviews/me"),
     createReview: (id, review) => api(`/appointments/${id}/review`, json("POST", review)),
     deleteReview: (id) => api(`/reviews/${id}`, { method: "DELETE" }),
     listAppointments: () => api("/appointments/me"),
