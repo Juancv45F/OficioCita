@@ -21,7 +21,7 @@
     },
     "web": {
       "output": "static",
-      "favicon": "./assets/images/favicon.png",
+      "favicon": "./public/images/icon-192.png",
       "name": "OficioCita",
       "shortName": "OficioCita",
       "themeColor": "#164E63",

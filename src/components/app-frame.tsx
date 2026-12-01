@@ -55,6 +55,12 @@ const sections: Section[] = [
   { label: "Perfil", href: "/perfil", Icon: UserIcon, match: (path) => under(path, ...accountRoots) },
 ];
 
+/** Sin sesión no hay perfil que mostrar: la cabecera ofrece "Iniciar sesión". */
+function useSections() {
+  const { isSignedIn } = useAuth();
+  return isSignedIn ? sections : sections.filter((section) => section.href !== "/perfil");
+}
+
 function NavItem({ section, active, bar }: { section: Section; active: boolean; bar?: boolean }) {
   const { Icon, label, href } = section;
   // Link asChild descarta los estilos en forma de función: el estado va aparte
@@ -85,6 +91,7 @@ function NavItem({ section, active, bar }: { section: Section; active: boolean; 
 
 function Header({ path }: { path: string }) {
   const { isSignedIn } = useAuth();
+  const visible = useSections();
   const { desktop, gutter } = useResponsive();
   const insets = useSafeAreaInsets();
   return (
@@ -102,7 +109,7 @@ function Header({ path }: { path: string }) {
       </Link>
       {desktop && (
         <View role="navigation" aria-label="Principal" style={styles.nav}>
-          {sections.map((section) => (
+          {visible.map((section) => (
             <NavItem key={section.label} section={section} active={section.match(path)} />
           ))}
         </View>
@@ -123,6 +130,7 @@ function Header({ path }: { path: string }) {
 }
 
 function TabBar({ path }: { path: string }) {
+  const visible = useSections();
   const insets = useSafeAreaInsets();
   return (
     <View
@@ -130,7 +138,7 @@ function TabBar({ path }: { path: string }) {
       aria-label="Principal"
       style={[styles.tabBar, { paddingBottom: insets.bottom }]}
     >
-      {sections.map((section) => (
+      {visible.map((section) => (
         <NavItem key={section.label} section={section} active={section.match(path)} bar />
       ))}
     </View>

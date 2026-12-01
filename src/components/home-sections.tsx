@@ -12,7 +12,16 @@ import {
   type TradeCount,
 } from "@/lib/catalog";
 import { CheckIcon, ChevronRightIcon, StarIcon } from "./ui/icons";
-import { AppText, Button, Card, ErrorState, Grid, Skeleton } from "./ui/primitives";
+import { AppText, Button, Card, ErrorState, Grid, Skeleton, StateBlock } from "./ui/primitives";
+
+function NoProviders() {
+  return (
+    <StateBlock
+      title="No hay prestadores por el momento"
+      message="Aún no hay suficientes prestadores con reseñas. Vuelve pronto o busca por oficio."
+    />
+  );
+}
 
 const bandColors = {
   plain: color.background,
@@ -111,6 +120,8 @@ export function TopTrades({ resource }: { resource: HomeResource }) {
               <Skeleton key={item} height={72} />
             ))}
           </View>
+        ) : !data.top.length ? (
+          <NoProviders />
         ) : (
           <View style={styles.rows}>
             {data.top.slice(0, 3).map((item, index) => (
@@ -149,6 +160,9 @@ export function TopProviders({ data }: { data: HomeData | null }) {
     <Band tone="tint">
       <View style={styles.stack}>
         <Heading title="Prestadores con las mejores opiniones" />
+        {data && !data.providers.length ? (
+          <NoProviders />
+        ) : (
         <Grid columns={columns}>
           {data
             ? data.providers.map((provider) => (
@@ -181,6 +195,7 @@ export function TopProviders({ data }: { data: HomeData | null }) {
               ))
             : [0, 1, 2, 3].map((item) => <Skeleton key={item} height={176} />)}
         </Grid>
+        )}
       </View>
     </Band>
   );
@@ -191,6 +206,9 @@ export function AllTrades({ data }: { data: HomeData | null }) {
     <Band>
       <View style={styles.stack}>
         <Heading title="Explora por oficio" text="Todos los oficios disponibles en Aguascalientes." />
+        {data && !data.trades.length ? (
+          <NoProviders />
+        ) : (
         <View style={styles.chips}>
           {data
             ? data.trades.map(({ trade, count }) => (
@@ -207,6 +225,7 @@ export function AllTrades({ data }: { data: HomeData | null }) {
               ))
             : [0, 1, 2, 3, 4, 5].map((item) => <Skeleton key={item} height={48} width={168} />)}
         </View>
+        )}
       </View>
     </Band>
   );

@@ -1,5 +1,5 @@
 import { useAuth } from "@clerk/expo";
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -18,13 +18,18 @@ export type Profile = {
   provider: { status: string; statusReason: string | null } | null;
 };
 export function useApi() {
-  const { getToken } = useAuth();
+  const { getToken, userId } = useAuth();
+  // @clerk/expo crea getToken en cada render: depender de él relanza las cargas sin fin
+  const tokenRef = useRef(getToken);
+  useEffect(() => {
+    tokenRef.current = getToken;
+  });
   return useCallback(
     async <T = unknown>(path: string, init: RequestInit = {}): Promise<T> => {
       const base = process.env.EXPO_PUBLIC_API_URL;
       if (!base) throw new Error("Falta configurar la dirección de la API.");
       // Sin sesión se envía igual: el catálogo es público y el servidor responde 401 en lo privado
-      const token = await getToken().catch(() => null);
+      const token = await tokenRef.current().catch(() => null);
       const headers = new Headers(init.headers);
       // FormData fija su propio Content-Type con boundary
       if (typeof init.body === "string") headers.set("Content-Type", "application/json");
@@ -65,7 +70,9 @@ export function useApi() {
         );
       return body as T;
     },
-    [getToken],
+    // userId: al entrar o salir de la sesión, las pantallas vuelven a cargar
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [userId],
   );
 }
 function readableIssue(issue: { path: string; message: string }) {
