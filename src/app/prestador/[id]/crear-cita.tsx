@@ -13,6 +13,7 @@ import {
 import { useResource } from "@/hooks/use-resource";
 import { formatFolio, toScheduledAt, type Appointment } from "@/lib/catalog";
 import { useDataClient } from "@/lib/data-client";
+import { notifyLocal } from "@/lib/push";
 
 function CreateAppointment({ id }: { id: string }) {
   const client = useDataClient();
@@ -24,7 +25,7 @@ function CreateAppointment({ id }: { id: string }) {
       <Page title="Solicitud enviada">
         <Card>
           <AppText variant="cardTitle" level={2} accessibilityLiveRegion="polite">
-            Pendiente · Folio {formatFolio(created.id)}
+            Pendiente · Folio {formatFolio(created.id, created.folio)}
           </AppText>
           <AppText tone="muted">
             {provider.data?.name} revisará tu solicitud. Verás la cita como confirmada cuando la acepte.
@@ -53,13 +54,16 @@ function CreateAppointment({ id }: { id: string }) {
           submitLabel="Enviar solicitud"
           backHref={`/prestador/${id}`}
           onSubmit={async ({ date, time, ...values }) => {
-            setCreated(
-              await client.createAppointment({
-                ...values,
-                providerId: id,
-                scheduledAt: toScheduledAt(date, time),
-              }),
-            );
+            const appointment = await client.createAppointment({
+              ...values,
+              providerId: id,
+              scheduledAt: toScheduledAt(date, time),
+            });
+            setCreated(appointment);
+            void notifyLocal(
+              "Solicitud enviada",
+              `Folio ${formatFolio(appointment.id, appointment.folio)} · ${provider.data?.name ?? ""} revisará tu solicitud.`,
+            ).catch(() => undefined);
           }}
         />
       )}

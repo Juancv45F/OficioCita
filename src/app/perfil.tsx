@@ -2,6 +2,7 @@ import { useClerk, useReverification, useUser } from "@clerk/expo";
 import { Redirect, router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Image, StyleSheet, View } from "react-native";
+import { KycUpload } from "@/components/kyc-upload";
 import { ReviewCard } from "@/components/review-card";
 import {
   AppText,
@@ -15,10 +16,12 @@ import {
 } from "@/components/ui/primitives";
 import { color, component, radius, space } from "@/constants/theme";
 import { useProfile } from "@/hooks/use-profile";
+import { useApi } from "@/lib/api";
 import { useResource } from "@/hooks/use-resource";
 import { USE_MOCKS, useDataClient } from "@/lib/data-client";
 import { mockAccount } from "@/lib/mock/fixtures";
 import { takeReturnTo } from "@/lib/return-to";
+import { enablePush, pushSupported } from "@/lib/push";
 import { uploadPhoto } from "@/lib/uploads";
 
 const statuses: Record<string, string> = {
@@ -35,6 +38,52 @@ const roleLabels: Record<string, string> = {
   prestador: "Cuenta de prestador",
   admin: "Cuenta de administración",
 };
+
+function Notifications() {
+  const api = useApi();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState({ text: "", error: false });
+  const run = (action: () => Promise<string>) => async () => {
+    setBusy(true);
+    try {
+      setMessage({ text: await action(), error: false });
+    } catch (e) {
+      setMessage({ text: e instanceof Error ? e.message : "No se pudo completar la acción.", error: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card>
+      <AppText variant="cardTitle" level={2}>
+        Notificaciones
+      </AppText>
+      <AppText tone="muted">Recibe avisos cuando se crea, cambia o confirma una cita.</AppText>
+      <Button
+        variant="secondary"
+        busy={busy}
+        onPress={run(async () => {
+          await enablePush(api);
+          return "Notificaciones activadas en este dispositivo.";
+        })}
+      >
+        Activar notificaciones
+      </Button>
+      <Button
+        variant="ghost"
+        disabled={busy}
+        onPress={run(async () => {
+          await enablePush(api);
+          const { sent } = await api<{ sent: number }>("/api/v1/notificaciones/prueba", { method: "POST" });
+          return sent ? "Notificación de prueba enviada." : "El servidor no pudo enviar la notificación.";
+        })}
+      >
+        Probar notificación
+      </Button>
+      <Notice message={message.text} error={message.error} />
+    </Card>
+  );
+}
 
 function MyReviews() {
   const client = useDataClient();
@@ -176,9 +225,21 @@ export default function ProfileScreen() {
         </View>
       )}
 
-      {USE_MOCKS && (
+      {(USE_MOCKS || !!profile) && (
         <View style={styles.column}>
           <MyReviews />
+        </View>
+      )}
+
+      {!!profile && pushSupported && (
+        <View style={styles.column}>
+          <Notifications />
+        </View>
+      )}
+
+      {profile?.role === "prestador" && (
+        <View style={styles.column}>
+          <KycUpload />
         </View>
       )}
 
