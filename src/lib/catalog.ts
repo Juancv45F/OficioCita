@@ -53,6 +53,7 @@ export type AppointmentStatusAction = "cancelar" | "confirmar" | "rechazar" | "c
 
 export type Appointment = {
   id: string;
+  folio?: string;
   service: string;
   description: string;
   address: string;
@@ -126,8 +127,8 @@ export function formatRating(average: number | null, count: number) {
   return `${average.toFixed(1)} de 5 · ${count} ${count === 1 ? "reseña" : "reseñas"}`;
 }
 
-export function formatFolio(id: string) {
-  return `OC-${id.replace(/-/g, "").slice(0, 4).toUpperCase()}`;
+export function formatFolio(id: string, folio?: string) {
+  return folio ?? `OC-${id.replace(/-/g, "").slice(0, 4).toUpperCase()}`;
 }
 
 export function initials(name: string) {

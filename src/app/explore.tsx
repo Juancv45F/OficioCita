@@ -1,7 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { RequireSession } from "@/components/require-session";
 import { openSuggestion, SearchBox } from "@/components/search-box";
 import { SearchIcon } from "@/components/ui/icons";
 import { SelectField } from "@/components/ui/pickers";
@@ -221,11 +220,8 @@ function Results() {
 }
 
 export default function Search() {
-  return (
-    <RequireSession>
-      <Results />
-    </RequireSession>
-  );
+  // Catálogo público (también sin red): la sesión se pide al crear la cita
+  return <Results />;
 }
 
 const styles = StyleSheet.create({

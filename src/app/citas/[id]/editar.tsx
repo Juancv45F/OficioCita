@@ -50,7 +50,7 @@ function EditAppointment({ id }: { id: string }) {
     <Page title="Editar cita">
       <AppointmentForm
         provider={provider}
-        heading={`Pendiente · Folio ${formatFolio(appointment.id)}`}
+        heading={`Pendiente · Folio ${formatFolio(appointment.id, appointment.folio)}`}
         initial={{
           service: appointment.service,
           date: toDateKey(scheduled),

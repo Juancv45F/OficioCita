@@ -1,7 +1,6 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import { Image, StyleSheet, View } from "react-native";
-import { RequireSession } from "@/components/require-session";
 import { ReviewCard } from "@/components/review-card";
 import { ArrowLeftIcon } from "@/components/ui/icons";
 import {
@@ -198,11 +197,8 @@ function Detail({ id }: { id: string }) {
 
 export default function ProviderDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  return (
-    <RequireSession>
-      <Detail id={id} />
-    </RequireSession>
-  );
+  // Catálogo público (también sin red): la sesión se pide al crear la cita
+  return <Detail id={id} />;
 }
 
 const styles = StyleSheet.create({
