@@ -4,6 +4,7 @@ import { useState, type ComponentType, type PropsWithChildren } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { color, component, space } from "@/constants/theme";
+import { useOnline } from "@/hooks/use-online";
 import { useResponsive } from "@/hooks/use-responsive";
 import {
   BrandMark,
@@ -139,9 +140,17 @@ function TabBar({ path }: { path: string }) {
 export function AppFrame({ children }: PropsWithChildren) {
   const path = usePathname();
   const { desktop } = useResponsive();
+  const online = useOnline();
   return (
     <View {...({ dataSet: { appFrame: "true" } } as object)} style={styles.root}>
       <Header path={path} />
+      {!online && (
+        <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.offline}>
+          <AppText variant="smallStrong" tone="onBrand">
+            Sin conexión. Mostramos el catálogo guardado; podrás pedir o editar citas al volver la red.
+          </AppText>
+        </View>
+      )}
       <View style={styles.content}>{children}</View>
       {!desktop && <TabBar path={path} />}
     </View>
@@ -151,6 +160,7 @@ export function AppFrame({ children }: PropsWithChildren) {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.background },
   content: { flex: 1 },
+  offline: { backgroundColor: color.brand, paddingHorizontal: space.md, paddingVertical: space.xs },
   header: {
     minHeight: component.header.height,
     backgroundColor: color.surface,
