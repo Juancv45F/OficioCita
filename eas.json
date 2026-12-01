@@ -1,0 +1,8 @@
+{
+  "cli": { "version": ">= 16.0.0", "appVersionSource": "remote" },
+  "build": {
+    "production": {
+      "env": { "EXPO_PUBLIC_API_URL": "https://oficiocita-backend.vercel.app", "EXPO_PUBLIC_USE_MOCKS": "false" }
+    }
+  }
+}

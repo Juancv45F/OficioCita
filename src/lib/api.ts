@@ -23,11 +23,12 @@ export function useApi() {
     async <T = unknown>(path: string, init: RequestInit = {}): Promise<T> => {
       const base = process.env.EXPO_PUBLIC_API_URL;
       if (!base) throw new Error("Falta configurar la dirección de la API.");
-      const token = await getToken();
-      if (!token) throw new ApiError("Inicia sesión para continuar.", 401);
+      // Sin sesión se envía igual: el catálogo es público y el servidor responde 401 en lo privado
+      const token = await getToken().catch(() => null);
       const headers = new Headers(init.headers);
-      headers.set("Content-Type", "application/json");
-      headers.set("Authorization", `Bearer ${token}`);
+      // FormData fija su propio Content-Type con boundary
+      if (typeof init.body === "string") headers.set("Content-Type", "application/json");
+      if (token) headers.set("Authorization", `Bearer ${token}`);
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 15000);
       let response: Response;

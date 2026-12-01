@@ -104,7 +104,7 @@ function AppointmentCard({
       <View>
         <AppText tone="muted">{person}</AppText>
         <AppText tone="muted">{formatDateShort(appointment.scheduledAt)}</AppText>
-        <AppText tone="muted">Folio {formatFolio(id)}</AppText>
+        <AppText tone="muted">Folio {formatFolio(id, appointment.folio)}</AppText>
       </View>
       <Pill
         label={appointmentStatusLabel[status]}
