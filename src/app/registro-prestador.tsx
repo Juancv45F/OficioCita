@@ -143,7 +143,7 @@ export default function ProviderRegistration() {
       cancelled = true;
     };
   }, [api, profile?.role]);
-  if (!loading && !isSignedIn)
+  if (isSignedIn === false)
     return <Redirect href="/(auth)/iniciar-sesion" />;
   const verifiedPhone = user?.phoneNumbers.find(
     (p) => p.verification.status === "verified",

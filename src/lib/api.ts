@@ -29,7 +29,11 @@ export function useApi() {
       const base = process.env.EXPO_PUBLIC_API_URL;
       if (!base) throw new Error("Falta configurar la dirección de la API.");
       // Sin sesión se envía igual: el catálogo es público y el servidor responde 401 en lo privado
-      const token = await tokenRef.current().catch(() => null);
+      // Sin red clerk-js no carga y getToken espera para siempre: se sigue sin token a los 3 s
+      const token = await Promise.race([
+        tokenRef.current().catch(() => null),
+        new Promise<null>((resolve) => setTimeout(resolve, 3000, null)),
+      ]);
       const headers = new Headers(init.headers);
       // FormData fija su propio Content-Type con boundary
       if (typeof init.body === "string") headers.set("Content-Type", "application/json");

@@ -41,7 +41,7 @@ export default function AdminScreen() {
         .then(setItems)
         .catch((e) => setError(e.message));
   }, [profile?.role, api]);
-  if (!loading && !isSignedIn)
+  if (isSignedIn === false)
     return <Redirect href="/(auth)/iniciar-sesion" />;
   async function load(id: string) {
     setError("");

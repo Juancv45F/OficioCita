@@ -137,7 +137,7 @@ export default function ProfileScreen() {
     if (destination) router.replace(destination as never);
   }, [isSignedIn]);
 
-  if (!USE_MOCKS && !loading && !isSignedIn)
+  if (!USE_MOCKS && isSignedIn === false)
     return <Redirect href="/(auth)/iniciar-sesion" />;
 
   async function becomeProvider() {
