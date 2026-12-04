@@ -1,6 +1,6 @@
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import { Platform } from "react-native";
+import { Alert, Platform } from "react-native";
 import type { useApi } from "./api";
 
 type SignedUpload = {
@@ -8,6 +8,23 @@ type SignedUpload = {
   publicId: string;
   fields: Record<string, string | boolean | number>;
 };
+// Alert con botones no funciona en web; allí se mantiene solo el selector de archivos.
+function chooseSource(): Promise<"camera" | "library" | null> {
+  if (Platform.OS === "web") return Promise.resolve("library");
+  return new Promise((resolve) =>
+    Alert.alert(
+      "Agregar foto",
+      "¿Cómo quieres agregar la imagen?",
+      [
+        { text: "Tomar foto", onPress: () => resolve("camera") },
+        { text: "Elegir de galería", onPress: () => resolve("library") },
+        { text: "Cancelar", style: "cancel", onPress: () => resolve(null) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(null) },
+    ),
+  );
+}
+
 export async function uploadPhoto(
   api: ReturnType<typeof useApi>,
   kind?: string,
@@ -17,11 +34,24 @@ export async function uploadPhoto(
     kind ? "/uploads/provider-doc" : "/uploads/avatar",
     { method: "POST", body: JSON.stringify(kind ? { kind } : {}) },
   );
-  const result = await ImagePicker.launchImageLibraryAsync({
+  const source = await chooseSource();
+  if (!source) return null;
+  const options: ImagePicker.ImagePickerOptions = {
     mediaTypes: ["images"],
     allowsEditing: !kind,
     quality: 1,
-  });
+  };
+  if (source === "camera" && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
+    Alert.alert(
+      "Permiso de cámara",
+      "OficioCita necesita acceso a la cámara para fotografiar tus documentos. Actívalo en los ajustes del dispositivo.",
+    );
+    return null;
+  }
+  const result =
+    source === "camera"
+      ? await ImagePicker.launchCameraAsync(options)
+      : await ImagePicker.launchImageLibraryAsync(options);
   if (result.canceled) return null;
   const asset = result.assets[0];
   const context = ImageManipulator.manipulate(asset.uri);
